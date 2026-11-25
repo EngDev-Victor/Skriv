@@ -1,0 +1,33 @@
+# Ambiente / build
+.venv/
+venv/
+env/
+build/
+dist/
+installer/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# Dados locais do Skriv (nunca versionar)
+RakTarks/
+.autosave/
+Dados/
+Exportados/
+raktarks.db
+preferencias.json
+erro.txt
+tray_debug.txt
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

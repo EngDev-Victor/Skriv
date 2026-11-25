@@ -1,0 +1,15 @@
+# Skriv - dependências de execução (Python 3.12+)
+sounddevice>=0.5.1,<1
+numpy>=1.26.4,<3
+faster-whisper>=1.1.1,<2
+reportlab>=4.2.5,<5
+pywebview>=5.1,<6
+
+# Empacotamento (opcional, apenas para gerar o .exe / setup.exe)
+pyinstaller>=6.10,<7
+
+# Observações:
+# - customtkinter e Pillow foram removidos: a interface ativa é HTML/pywebview.
+# - onnxruntime, av, tokenizers, huggingface_hub e pythonnet vêm como
+#   dependências transitórias de faster-whisper/pywebview, mas são coletadas
+#   explicitamente no build.bat para evitar falhas no executável.

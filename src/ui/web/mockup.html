@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Skriv — transcritor de aulas</title>
+<style>
+  :root {
+    --bg: #faf9f5; --side: #f3f1ea; --surface: #ffffff; --text: #1f1e1d;
+    --muted: #6f6b63; --border: #e6e2d8; --accent: #c96442; --accent-soft: #f6e4dc;
+    --ink: #faf9f5; --danger: #c0392b; --green: #788c5d; --blue: #6a9bcc; --sand: #d4a27f;
+    --r: 10px; --r-lg: 14px;
+    --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --fs: 17px;
+  }
+  body[data-theme="dark"] {
+    --bg: #262624; --side: #1f1e1d; --surface: #30302e; --text: #f2efe8;
+    --muted: #a8a399; --border: #3d3c39; --accent: #d97757; --accent-soft: #46302a; --danger: #ef6a5b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--sans); background: var(--bg); color: var(--text);
+    overflow: hidden;
+  }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hidden { display: none !important; }
+  ul { list-style: none; }
+  svg.i {
+    width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  #app { display: flex; height: 100%; }
+
+  /* ---------- Sidebar ---------- */
+  .sidebar {
+    width: 264px; flex: none; background: var(--side);
+    border-right: 1px solid var(--border); transition: width .25s ease; overflow: hidden;
+  }
+  #app.collapsed .sidebar, #app.sidebar-closed .sidebar { width: 0; border-right-color: transparent; }
+  .side-in {
+    width: 264px; height: 100%; display: flex; flex-direction: column;
+    padding: 16px 12px 12px; gap: 4px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 12px; }
+  .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); position: relative; flex: none; }
+  .logo::before {
+    content: ""; position: absolute; left: 10px; top: 5px;
+    width: 8px; height: 12px; border-radius: 3px; background: var(--ink);
+  }
+  .logo::after {
+    content: ""; position: absolute; left: 7px; top: 12px; width: 14px; height: 9px;
+    border: 2px solid var(--ink); border-top: none; border-radius: 0 0 4px 4px;
+  }
+  .brand b { font-family: var(--serif); font-size: 22px; font-weight: 400; line-height: 1; }
+  .brand small { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+  #busca-lateral {
+    width: 100%; margin: 2px 0 6px; border: 1px solid var(--border);
+    background: var(--bg); border-radius: var(--r); padding: 9px 12px; font-size: 14px;
+  }
+  .nav, .cats { display: flex; flex-direction: column; gap: 2px; }
+  .nav button, .cats button, .item-lista {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    border: none; background: transparent; border-radius: 8px;
+    padding: 9px 10px; font-size: 14px; text-align: left;
+  }
+  .nav button:hover, .cats button:hover, .item-lista:hover { background: var(--accent-soft); }
+  .nav button.ativo, .cats button.ativo { background: var(--accent-soft); font-weight: 600; }
+  .nav button.ativo { color: var(--accent); }
+  .sec {
+    font-size: 11px; color: var(--muted); padding: 14px 10px 6px;
+    letter-spacing: .6px; text-transform: uppercase;
+  }
+  .chip-cat { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  #recentes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  #recentes li { padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  #recentes li:hover { background: var(--accent-soft); }
+  #recentes .t, .item-lista .titulo { display: block; font-weight: 500; }
+  #recentes .m, .item-lista .meta { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  #recentes .item-lista { padding: 8px 10px; font-size: 14px; }
+  #recentes .vazio, .vazio { color: var(--muted); font-size: 13px; padding: 10px; }
+  .side-foot { display: flex; gap: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .side-foot button {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+    border: none; background: transparent; border-radius: 8px;
+    padding: 9px 8px; font-size: 13px; color: var(--muted);
+  }
+  .side-foot button:hover { background: var(--accent-soft); color: var(--text); }
+
+  /* ---------- Topbar ---------- */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar {
+    height: 56px; flex: none; display: flex; align-items: center; gap: 12px;
+    padding: 0 20px;
+  }
+  .icon-btn {
+    width: 36px; height: 36px; border: none; border-radius: 8px;
+    background: transparent; display: grid; place-items: center; color: var(--muted);
+  }
+  .icon-btn:hover { background: var(--accent-soft); color: var(--text); }
+  .burger, .burger::before, .burger::after {
+    display: block; width: 18px; height: 2px; background: currentColor;
+    border-radius: 1px; position: relative;
+  }
+  .burger::before, .burger::after { content: ""; position: absolute; left: 0; }
+  .burger::before { top: -6px; }
+  .burger::after { top: 6px; }
+  #titulo-topbar { font-family: var(--serif); font-weight: 400; font-size: 18px; margin-right: auto; }
+  .modes {
+    display: flex; border: 1px solid var(--border); border-radius: 8px;
+    overflow: hidden; background: var(--surface);
+  }
+  .modes button { border: none; background: transparent; padding: 6px 12px; font-size: 13px; }
+  .modes button.ativo { background: var(--accent-soft); font-weight: 600; color: var(--accent); }
+  .status {
+    display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600;
+    padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); color: var(--muted); min-width: 140px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--green); }
+  #app[data-state="rec"] .status { color: var(--danger); border-color: var(--danger); }
+  #app[data-state="rec"] .dot { background: var(--danger); animation: blink 1s infinite; }
+  #app[data-state="paused"] .dot { background: var(--sand); }
+  #app[data-state="busy"] .dot { background: var(--blue); animation: blink .8s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* ---------- Views ---------- */
+  .views { flex: 1; min-height: 0; padding: 2px 24px 22px; }
+  .view { display: block; height: 100%; }
+  .view.ativa { display: block; }
+  #view-capture.ativa, #view-capture:not(.hidden) {
+    display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px;
+  }
+  #app[data-mode="focus"] #view-capture, #app.mode-focus #view-capture { grid-template-columns: minmax(0, 1fr); }
+  #app[data-mode="focus"] #painel, #app.mode-focus #painel,
+  #app[data-mode="expanded"] .col-cap, #app.mode-expanded .col-cap { display: none; }
+  #app[data-mode="expanded"] #view-capture, #app.mode-expanded #view-capture { grid-template-columns: minmax(0, 1fr); }
+  .card, .cartao {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--r-lg); transition: border-color .3s ease, box-shadow .3s ease;
+  }
+
+  /* ---------- Botões ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border: 1px solid var(--border); background: var(--bg); border-radius: var(--r);
+    padding: 9px 13px; font-size: 14px; font-weight: 600;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.primario { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+  .btn.grande { padding: 14px 18px; font-size: 17px; font-weight: 700; border-radius: 12px; width: 100%; }
+  .btn.pequeno { padding: 7px 11px; font-size: 13px; }
+  .btn.perigo { color: var(--danger); }
+
+  /* ---------- Captura ---------- */
+  .col-cap {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 16px 20px; text-align: center; overflow-y: auto; position: relative;
+  }
+  #app[data-state="rec"] .col-cap { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  #timer { font-family: var(--serif); font-variant-numeric: tabular-nums; font-size: 46px; line-height: 1; letter-spacing: 1px; }
+  #microfone {
+    width: 150px; height: 158px; cursor: pointer; border-radius: var(--r-lg);
+    padding: 2px 20px; box-sizing: content-box;
+  }
+  #microfone:hover { background: var(--accent-soft); }
+  .m-head { fill: url(#gHead); }
+  .m-dark { fill: var(--text); opacity: 0; transition: opacity .3s ease; }
+  #app[data-state="rec"] .m-dark { opacity: 1; }
+  .m-level { fill: var(--accent); transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); }
+  #app[data-state="rec"] .m-level { animation: lvl 1.1s ease-in-out infinite alternate; }
+  @keyframes lvl { from { transform: scaleY(.15); } to { transform: scaleY(.78); } }
+  .m-mesh { fill: url(#mesh); }
+  .m-shine { stroke: var(--surface); stroke-opacity: .4; stroke-width: 5; stroke-linecap: round; fill: none; }
+  .m-band { fill: var(--text); }
+  .m-led { fill: var(--green); }
+  #app[data-state="rec"] .m-led { fill: #ff4b3a; animation: blink 1s infinite; }
+  #app[data-state="paused"] .m-led { fill: var(--sand); }
+  #app[data-state="busy"] .m-led { fill: var(--blue); animation: blink .8s infinite; }
+  .m-cradle { stroke: var(--accent); stroke-width: 8; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+  .m-metal { fill: var(--accent); }
+  .m-shadow { fill: var(--text); opacity: .12; }
+  #gHead stop { stop-color: var(--accent); }
+  #gHead stop:first-child { stop-opacity: .8; }
+  .mesh-line { stroke: var(--ink); stroke-opacity: .3; stroke-width: 1.4; }
+
+  #nivel { display: flex; align-items: center; justify-content: center; gap: 5px; height: 38px; }
+  #nivel i {
+    --h: 8px; width: 6px; height: var(--h); border-radius: 2px;
+    background: var(--accent); opacity: .55;
+  }
+  #nivel i:nth-child(2), #nivel i:nth-child(10) { --h: 14px; }
+  #nivel i:nth-child(3), #nivel i:nth-child(9) { --h: 20px; }
+  #nivel i:nth-child(4), #nivel i:nth-child(8) { --h: 26px; }
+  #nivel i:nth-child(5), #nivel i:nth-child(7) { --h: 32px; }
+  #nivel i:nth-child(6) { --h: 38px; }
+  #app[data-state="rec"] #nivel i { opacity: 1; animation: eq .7s ease-in-out infinite alternate; }
+  #app[data-state="rec"] #nivel i:nth-child(odd) { animation-delay: -.35s; }
+  @keyframes eq { from { height: 6px; } to { height: var(--h); } }
+
+  #estado-mic { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .lbl > span { display: none; }
+  #app[data-state="idle"] .lbl .l-idle,
+  #app[data-state="rec"] .lbl .l-rec,
+  #app[data-state="paused"] .lbl .l-paused,
+  #app[data-state="busy"] .lbl .l-busy { display: inline; }
+  #app[data-state="rec"] .col-cap .btn.primario { background: var(--danger); border-color: var(--danger); }
+  .ctl { width: 100%; max-width: 332px; display: flex; flex-direction: column; gap: 8px; }
+  .row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .row4 .btn { padding: 9px 4px; font-size: 13px; gap: 6px; }
+  [data-action="stop"] { color: var(--danger); }
+  #app[data-state="idle"] [data-action="pause"],
+  #app[data-state="idle"] .col-cap [data-action="stop"],
+  #app[data-state="idle"] .col-cap [data-action="mark"],
+  #app[data-state="paused"] .col-cap [data-action="pause"],
+  #app[data-state="paused"] .col-cap [data-action="mark"],
+  #app[data-state="busy"] .col-cap .btn { opacity: .4; pointer-events: none; }
+  #app[data-state="busy"] .col-cap::after {
+    content: ""; position: absolute; top: 14px; right: 14px;
+    width: 18px; height: 18px; border: 3px solid var(--border);
+    border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #dispositivo {
+    width: 100%; border: 1px solid var(--border); background: var(--bg);
+    border-radius: var(--r); padding: 8px 10px; font-size: 13px;
+  }
+  #mensagem { font-size: 13px; color: var(--muted); min-height: 18px; }
+
+  /* ---------- Painel de transcrição ---------- */
+  #painel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .p-head {
+    padding: 12px 18px 10px; border-bottom: 1px solid var(--border);
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center;
+  }
+  #titulo-aula {
+    min-width: 0; border: 1px solid transparent; background: transparent;
+    border-radius: var(--r); padding: 6px 10px; margin-left: -10px;
+    font-family: var(--serif); font-size: 22px;
+  }
+  #titulo-aula:hover, #titulo-aula:focus { border-color: var(--border); background: var(--bg); }
+  #categoria-aula {
+    appearance: none; border: 1px solid var(--border); background: var(--bg);
+    border-radius: var(--r); padding: 8px 13px; font-size: 14px; font-weight: 500;
+  }
+  #info { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+    padding: 7px 12px; border-bottom: 1px solid var(--border);
+  }
+  .tool {
+    display: inline-flex; align-items: center; gap: 6px; border: none;
+    background: transparent; border-radius: 8px; padding: 7px 10px;
+    font-size: 13px; font-weight: 600; color: var(--muted);
+  }
+  .tool:hover { background: var(--accent-soft); color: var(--text); }
+  .tool.dest { color: var(--accent); }
+  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 5px; }
+  .tool.fim { margin-left: auto; }
+  #chips, #marcadores {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 6px; padding: 8px 18px 0; font-size: 12px;
+  }
+  #marcadores { padding: 8px 18px; border-bottom: 1px solid var(--border); }
+  #chips::before, #marcadores::before {
+    content: "Assuntos"; color: var(--muted); font-weight: 600; margin-right: 2px;
+  }
+  #marcadores::before { content: "Marcados"; }
+  .tag, #chips .chip {
+    padding: 4px 10px; border-radius: 6px; background: var(--bg);
+    border: 1px solid var(--border); font-weight: 500; font-size: 12px;
+  }
+  .tag.mk, #chips .chip.ativo {
+    background: var(--accent-soft); border-color: transparent;
+    color: var(--accent); font-weight: 600;
+  }
+  .lab { color: var(--muted); font-weight: 600; margin-right: 2px; }
+  #transcricao {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 8px;
+    display: flex; flex-direction: column; gap: 12px; font-size: var(--fs); line-height: 1.65;
+  }
+  #transcricao.editando {
+    box-shadow: inset 0 0 0 2px var(--accent-soft);
+    border-radius: var(--r);
+  }
+  .seg { display: flex; gap: 14px; }
+  .seg time {
+    flex: none; width: 48px; padding-top: .3em; font-size: 12px; font-weight: 600;
+    color: var(--accent); font-variant-numeric: tabular-nums;
+  }
+  .seg.mark {
+    align-items: center; font-size: 13px; font-weight: 600; color: var(--accent);
+    background: var(--accent-soft); border-left: 3px solid var(--accent);
+    border-radius: 6px; padding: 7px 10px; line-height: 1.2;
+  }
+  .seg.mark time { padding-top: 0; }
+  .low { border-bottom: 2px dashed var(--accent); }
+  #interino { padding: 0 24px 12px 86px; min-height: 30px; font-size: var(--fs); font-style: italic; color: var(--muted); }
+  .p-foot {
+    display: flex; align-items: center; gap: 12px; padding: 10px 18px;
+    border-top: 1px solid var(--border); background: var(--bg);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+  }
+  #tempo-player { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .track { flex: 1; height: 6px; border-radius: 3px; background: var(--border); position: relative; }
+  .track::before {
+    content: ""; position: absolute; inset: 0 auto 0 0;
+    width: 26%; border-radius: 3px; background: var(--accent);
+  }
+  .p-foot .btn { padding: 8px 14px; }
+  .p-foot .direita { margin-left: auto; display: flex; gap: 8px; }
+
+  /* ---------- Compatibilidade com o HTML gerado pelo app.js ---------- */
+  .item-lista { border: 1px solid var(--border); background: var(--bg); }
+  .registro { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .registro h3, #modal h2 { font-family: var(--serif); font-weight: 400; font-size: 18px; margin-bottom: 4px; }
+  .registro p, .subtitulo { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .horario {
+    color: var(--accent); font-size: 12px; background: var(--accent-soft);
+    padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  }
+  .cartao-metrica { padding: 14px 16px; }
+  .cartao-metrica .valor { font-family: var(--serif); font-size: 32px; line-height: 1.1; }
+  .cartao-metrica .rotulo { font-size: 13px; color: var(--muted); }
+  .barra-progresso { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+  .barra-progresso i { display: block; height: 100%; background: var(--accent); }
+  #modal .campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+  #modal .campo input, #modal .campo select {
+    border: 1px solid var(--border); background: var(--bg);
+    border-radius: var(--r); padding: 9px 11px; font-size: 14px; color: var(--text);
+  }
+  #modal .acoes-modal { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  #modal .lista { display: flex; flex-direction: column; gap: 6px; }
+
+  /* ---------- Histórico, busca e painel geral ---------- */
+  .view:not(#view-capture) > .card { height: 100%; overflow-y: auto; padding: 22px 26px; }
+  .view h3 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin-bottom: 14px; }
+  .filtros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; margin-bottom: 14px; }
+  .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .campo select, .campo input[type="text"], .campo input[type="date"], .busca-in {
+    border: 1px solid var(--border); background: var(--bg);
+    border-radius: var(--r); padding: 9px 11px; font-size: 14px; font-weight: 400;
+  }
+  .campo.chk { flex-direction: row; align-items: center; gap: 8px; align-self: end; padding-bottom: 10px; font-size: 14px; color: var(--text); font-weight: 500; }
+  .acoes { display: flex; gap: 8px; align-items: end; }
+  .linha {
+    display: flex; align-items: center; gap: 14px; padding: 12px 14px;
+    border: 1px solid var(--border); border-radius: var(--r);
+    background: var(--bg); margin-bottom: 8px;
+  }
+  .linha .t { font-weight: 600; }
+  .linha .m { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .linha .d { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .busca-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+  .busca-in { flex: 1; font-size: 16px; }
+  mark { background: var(--accent-soft); color: var(--accent); border-radius: 3px; padding: 0 3px; }
+  #metricas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px; }
+  .metr { border: 1px solid var(--border); border-radius: var(--r); background: var(--bg); padding: 14px 16px; }
+  .metr b { display: block; font-family: var(--serif); font-weight: 400; font-size: 32px; line-height: 1.1; }
+  .metr span { font-size: 13px; color: var(--muted); }
+  #materias { display: flex; flex-direction: column; gap: 12px; }
+  .mat { display: grid; grid-template-columns: 150px 1fr 56px; gap: 12px; align-items: center; font-size: 14px; }
+  .barra { height: 12px; border-radius: 4px; background: var(--border); overflow: hidden; }
+  .barra i { display: block; height: 100%; background: var(--accent); }
+  .mat em { font-style: normal; text-align: right; color: var(--muted); font-size: 13px; }
+
+  /* ---------- Modal e aviso ---------- */
+  #overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.42);
+    display: none; align-items: center; justify-content: center; z-index: 50;
+  }
+  #overlay:has(#modal:not(:empty)) { display: flex; }
+  #overlay:is(.ativo, .aberto, .open, .show) { display: flex; }
+  #modal {
+    width: min(520px, 90vw); max-height: 80vh; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--r-lg); padding: 24px; box-shadow: 0 24px 60px -20px rgba(0,0,0,.5);
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+    background: var(--text); color: var(--bg); padding: 11px 18px;
+    border-radius: var(--r); font-size: 14px; font-weight: 500;
+    opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease; z-index: 60;
+  }
+  #toast:is(.ativo, .aberto, .open, .show, .visivel) { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- Janela adaptativa ---------- */
+  @media (max-width: 1180px) {
+    .sidebar, .side-in { width: 228px; }
+    .views { padding: 2px 16px 16px; }
+    #view-capture.ativa, #view-capture:not(.hidden) {
+      grid-template-columns: 330px minmax(0, 1fr); gap: 12px;
+    }
+    .toolbar { padding: 6px 8px; }
+    .tool { padding: 6px 8px; }
+  }
+
+  /* Em telas menores a sidebar vira painel sobreposto: o hambúrguer continua abrindo. */
+  @media (max-width: 1000px), (max-height: 620px) {
+    #app[data-compact="1"] { position: relative; }
+    #app[data-compact="1"] .sidebar {
+      position: absolute; top: 0; bottom: 0; left: 0; z-index: 30;
+      box-shadow: 10px 0 28px -18px rgba(0, 0, 0, .6);
+    }
+    #app[data-compact="1"] .main { width: 100%; }
+  }
+
+  @media (max-width: 760px), (max-height: 520px) {
+    .topbar { padding: 0 10px; gap: 8px; }
+    #titulo-topbar { font-size: 16px; }
+    .modes button { padding: 5px 8px; font-size: 12px; }
+    .status { min-width: 0; padding: 6px 8px; font-size: 12px; }
+    .views { padding: 2px 10px 10px; }
+    #app[data-tiny="1"] #view-capture,
+    #app[data-tiny="1"] #view-capture.ativa {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    #app[data-tiny="1"]:not([data-mode="expanded"]) #painel { display: none; }
+    #app[data-tiny="1"][data-mode="expanded"] .col-cap { display: none; }
+    .col-cap { padding: 8px 12px; gap: 6px; justify-content: flex-start; }
+    #timer { font-size: 32px; }
+    #microfone { width: 96px; height: 102px; padding: 0 12px; }
+    #nivel { height: 26px; }
+    #nivel i { transform: scaleY(.7); }
+    .ctl { max-width: 300px; gap: 6px; }
+    .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #dispositivo, #mensagem { font-size: 12px; }
+    .p-head { padding: 8px 12px; }
+    #titulo-aula { font-size: 18px; }
+    #chips, #marcadores { padding: 6px 12px 0; }
+    #transcricao { padding: 10px 14px 6px; font-size: 15px; }
+    #interino { padding-left: 62px; }
+    .view:not(#view-capture) > .card { padding: 14px; }
+    .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #metricas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .mat { grid-template-columns: 110px minmax(0, 1fr) 50px; gap: 8px; }
+  }
+
+  @media (max-width: 560px), (max-height: 440px) {
+    .brand small, .sec { display: none; }
+    .modes button { padding: 5px 6px; }
+    .status { font-size: 11px; }
+    .filtros { grid-template-columns: minmax(0, 1fr); }
+    #metricas { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div id="app" data-state="idle" data-mode="capture">
+
+  <aside class="sidebar">
+    <div class="side-in">
+      <div class="brand"><div class="logo"></div><div><b>skriv</b><small>transcritor</small></div></div>
+      <input id="busca-lateral" type="search" placeholder="Buscar nas aulas" aria-label="Buscar nas aulas" />
+
+      <nav class="nav" aria-label="Navegação">
+        <button class="item-nav ativo" data-view="capture"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Capturar</button>
+        <button class="item-nav" data-view="historico"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Histórico</button>
+        <button class="item-nav" data-view="busca"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>Busca</button>
+        <button class="item-nav" data-view="dashboard"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Painel geral</button>
+      </nav>
+
+      <div class="sec">Categorias</div>
+      <div class="cats">
+        <button class="ativo" data-categoria=""><span class="chip-cat" style="background:var(--muted)"></span>Todas</button>
+        <button data-categoria="Aula"><span class="chip-cat" style="background:var(--green)"></span>Aula</button>
+        <button data-categoria="Reunião"><span class="chip-cat" style="background:var(--blue)"></span>Reunião</button>
+        <button data-categoria="Anotação"><span class="chip-cat" style="background:var(--sand)"></span>Anotação</button>
+      </div>
+
+      <div class="sec">Recentes</div>
+      <ul id="recentes">
+        <li><span class="t">Marketing Digital</span><span class="m">Aula · 24 nov · 48:12</span></li>
+        <li><span class="t">Orientação do projeto final</span><span class="m">Reunião · 21 nov · 22:40</span></li>
+        <li><span class="t">Resumo de Estatística</span><span class="m">Anotação · 19 nov · 15:03</span></li>
+      </ul>
+
+      <div class="side-foot">
+        <button data-action="theme"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>Tema</button>
+        <button data-action="contexto"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>Contexto</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" data-action="toggle-sidebar" aria-label="Abrir ou fechar a barra lateral"><span class="burger"></span></button>
+      <h2 id="titulo-topbar">Nova gravação</h2>
+      <div class="modes" role="group" aria-label="Modo de exibição">
+        <button data-mode="focus">Foco</button>
+        <button class="ativo" data-mode="capture">Captura</button>
+        <button data-mode="expanded">Expandido</button>
+      </div>
+      <div class="status"><span class="dot"></span><span id="statusText">Pronto</span></div>
+    </header>
+
+    <div class="views">
+
+      <section class="view ativa" id="view-capture">
+        <div class="card col-cap">
+          <div id="timer">00:00</div>
+
+          <svg id="microfone" data-action="record" viewBox="0 0 220 226" role="button" tabindex="0" aria-label="Gravar">
+            <defs>
+              <linearGradient id="gHead" x1="0" y1="0" x2="1" y2="0"><stop offset="0"/><stop offset="1"/></linearGradient>
+              <pattern id="mesh" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path class="mesh-line" d="M0 0h12M0 0v12"/></pattern>
+              <clipPath id="cap"><rect x="70" y="10" width="80" height="140" rx="18"/></clipPath>
+            </defs>
+            <ellipse class="m-shadow" cx="110" cy="220" rx="62" ry="4"/>
+            <rect class="m-head" x="70" y="10" width="80" height="140" rx="18"/>
+            <rect class="m-dark" x="70" y="10" width="80" height="140" rx="18"/>
+            <g clip-path="url(#cap)"><rect class="m-level" x="70" y="10" width="80" height="140"/><rect class="m-mesh" x="70" y="10" width="80" height="140"/></g>
+            <path class="m-shine" d="M84 30v34"/>
+            <rect class="m-band" x="64" y="74" width="92" height="16" rx="4"/>
+            <rect class="m-led" x="102" y="78" width="16" height="8" rx="2"/>
+            <path class="m-cradle" d="M44 102v58a16 16 0 0 0 16 16h100a16 16 0 0 0 16-16v-58"/>
+            <rect class="m-metal" x="38" y="92" width="12" height="18" rx="3"/>
+            <rect class="m-metal" x="170" y="92" width="12" height="18" rx="3"/>
+            <rect class="m-metal" x="103" y="176" width="14" height="26" rx="3"/>
+            <rect class="m-metal" x="58" y="202" width="104" height="14" rx="5"/>
+          </svg>
+
+          <div id="nivel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div id="estado-mic">Microfone pronto</div>
+
+          <div class="ctl">
+            <button class="btn primario grande lbl" data-action="record">
+              <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>
+              <span class="l-idle">Iniciar gravação</span><span class="l-rec">Gravando</span>
+              <span class="l-paused">Continuar gravação</span><span class="l-busy">Processando</span>
+            </button>
+            <div class="row4">
+              <button class="btn" data-action="pause"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>Pausar</button>
+              <button class="btn" data-action="stop"><svg class="i" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>Parar</button>
+              <button class="btn" data-action="novo"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo</button>
+              <button class="btn" data-action="mark"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Marcar</button>
+            </div>
+            <select id="dispositivo" aria-label="Microfone"><option>Padrão do sistema</option><option>Microfone USB</option></select>
+          </div>
+          <div id="mensagem">Aperte M para marcar um momento importante.</div>
+        </div>
+
+        <div class="card" id="painel">
+          <div class="p-head">
+            <input id="titulo-aula" value="Marketing Digital" aria-label="Título da aula" />
+            <select id="categoria-aula" aria-label="Categoria"><option>Aula</option><option>Reunião</option><option>Anotação</option></select>
+            <div id="info">Aula · hoje · 12:58 de gravação · 118 palavras</div>
+          </div>
+          <div class="toolbar">
+            <button class="tool dest" data-action="dividir" title="Dividir a gravação aqui"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>Dividir</button>
+            <button class="tool dest" data-action="continuar" title="Continuar uma gravação anterior"><svg class="i" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM19 5v14"/></svg>Continuar</button>
+            <button class="tool dest" data-action="contexto" title="Contexto da aula"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>Contexto</button>
+            <button class="tool dest" data-action="mark" title="Marcar momento"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Marcar</button>
+            <span class="sep"></span>
+            <button class="tool dest" data-action="review" title="Rever a gravação"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>Rever</button>
+            <button class="tool dest" data-action="edit" title="Corrigir o texto"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span class="rotulo-edit">Corrigir</span></button>
+            <span class="sep"></span>
+            <button class="tool" data-action="copy" title="Copiar texto"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+            <button class="tool" data-action="export" title="Exportar"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
+            <button class="tool fim" data-action="font-less" aria-label="Diminuir letra">A−</button>
+            <button class="tool" data-action="font-more" aria-label="Aumentar letra">A+</button>
+          </div>
+          <div id="chips"><span class="tag">Funil de vendas</span><span class="tag">Jornada do cliente</span></div>
+          <div id="marcadores"><span class="tag mk">12:30 Momento importante</span></div>
+          <div id="transcricao" class="transcricao" contenteditable="false">
+            <div class="seg"><time>00:04</time><span>Hoje vamos falar sobre funil de vendas e a jornada do cliente.</span></div>
+            <div class="seg"><time>00:21</time><span>O primeiro passo é entender quem é o seu <span class="low">público alvo</span>.</span></div>
+            <div class="seg mark"><time>12:30</time><span>Momento marcado</span></div>
+            <div class="seg"><time>12:34</time><span>Esse ponto vai cair na prova, então anotem com atenção.</span></div>
+            <div class="seg"><time>12:58</time><span>Vamos ver um exemplo de <span class="low">remarquetim</span> em redes sociais.</span></div>
+          </div>
+          <div id="interino">e como medir o resultado dessas campanhas…</div>
+          <div class="p-foot rodape-painel">
+            <button class="btn" data-action="review" title="Reproduzir ou pausar"><svg class="i" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span class="rotulo-review">Rever</span></button>
+            <span id="tempo-player">12:58 / 48:12</span>
+            <div class="track"></div>
+            <div class="direita">
+              <button class="btn primario" data-action="save"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h7V4M8 20v-6h8v6"/></svg>Salvar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-historico">
+        <div class="card">
+          <h3>Histórico</h3>
+          <div class="filtros">
+            <label class="campo">Período<select id="h-periodo"><option value="">Todos</option><option value="hoje">Hoje</option><option value="7dias">Últimos 7 dias</option><option value="mes">Este mês</option></select></label>
+            <label class="campo">Matéria<select id="h-materia"><option value="">Todas</option><option>Marketing Digital</option><option>Estatística</option></select></label>
+            <label class="campo">Assunto<input type="text" id="h-assunto" placeholder="Ex.: funil de vendas" /></label>
+            <label class="campo">Tipo<select id="h-tipo"><option value="">Todos</option><option>Aula</option><option>Reunião</option><option>Anotação</option></select></label>
+            <label class="campo">Início<input type="date" id="h-inicio" /></label>
+            <label class="campo">Fim<input type="date" id="h-fim" /></label>
+            <label class="campo chk"><input type="checkbox" id="h-importantes" /> Só com momentos importantes</label>
+            <div class="acoes">
+              <button class="btn primario" data-action="filtrar-historico">Filtrar</button>
+              <button class="btn" data-action="limpar-historico">Limpar</button>
+            </div>
+          </div>
+          <div id="lista-historico">
+            <div class="linha"><span class="chip-cat" style="background:var(--green)"></span><div><div class="t">Marketing Digital</div><div class="m">Aula · Funil de vendas, Jornada do cliente</div></div><span class="d">24 nov · 48:12</span></div>
+            <div class="linha"><span class="chip-cat" style="background:var(--blue)"></span><div><div class="t">Orientação do projeto final</div><div class="m">Reunião · Apresentação</div></div><span class="d">21 nov · 22:40</span></div>
+            <div class="linha"><span class="chip-cat" style="background:var(--sand)"></span><div><div class="t">Resumo de Estatística</div><div class="m">Anotação · Média e desvio padrão</div></div><span class="d">19 nov · 15:03</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-busca">
+        <div class="card">
+          <h3>Busca</h3>
+          <div class="busca-bar">
+            <input class="busca-in" id="termo-busca" type="search" placeholder="Buscar uma palavra ou frase nas transcrições" aria-label="Termo de busca" />
+            <button class="btn primario" data-action="buscar"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>Buscar</button>
+          </div>
+          <div id="resultados-busca">
+            <div class="linha"><span class="chip-cat" style="background:var(--green)"></span><div><div class="t">Marketing Digital · 12:34</div><div class="m">Esse ponto vai cair na <mark>prova</mark>, então anotem com atenção.</div></div><span class="d">24 nov</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="view-dashboard">
+        <div class="card">
+          <h3>Painel geral</h3>
+          <div id="metricas">
+            <div class="metr"><b>12</b><span>Gravações</span></div>
+            <div class="metr"><b>9h 40min</b><span>Tempo gravado</span></div>
+            <div class="metr"><b>14.320</b><span>Palavras</span></div>
+            <div class="metr"><b>7</b><span>Momentos importantes</span></div>
+          </div>
+          <div class="sec" style="padding-left:0">Por matéria</div>
+          <div id="materias">
+            <div class="mat"><span>Marketing Digital</span><div class="barra"><i style="width:78%"></i></div><em>5h 10min</em></div>
+            <div class="mat"><span>Estatística</span><div class="barra"><i style="width:46%"></i></div><em>3h 05min</em></div>
+            <div class="mat"><span>Reuniões</span><div class="barra"><i style="width:22%"></i></div><em>1h 25min</em></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div id="overlay"><div id="modal"></div></div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
