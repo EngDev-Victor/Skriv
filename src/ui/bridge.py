@@ -33,6 +33,13 @@ CONTEXTO_PADRAO: dict[str, str] = {
     "categoria": TipoAula.AULA.value,
     "importancia": Importancia.NORMAL.value,
 }
+TRANSCRICAO_PADRAO: dict[str, str] = {
+    "modelo": "small",
+    "dispositivo": "cpu",
+    "compute_type": "int8",
+    "hotwords": "",
+}
+MODELOS_WHISPER = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
 ESTADOS_ATIVOS = {"gravando", "pausado", "transcrevendo"}
 REGEX_TIMESTAMP = re.compile(r"^\[?(\d{2}):(\d{2}):(\d{2})\]?\s*(.*)$")
 
@@ -52,10 +59,19 @@ class ApiBridge:
             chave: str(salvo.get(chave, valor) or valor)
             for chave, valor in CONTEXTO_PADRAO.items()
         }
+        trans = preferencias.obter("transcricao", {})
+        trans = trans if isinstance(trans, dict) else {}
+        self._transcricao: dict[str, str] = {
+            chave: str(trans.get(chave, valor) or valor)
+            for chave, valor in TRANSCRICAO_PADRAO.items()
+        }
+        if self._transcricao["modelo"] not in MODELOS_WHISPER:
+            self._transcricao["modelo"] = TRANSCRICAO_PADRAO["modelo"]
         self._aula_atual: Lesson | None = None
         self._resultado: dict[str, Any] | None = None
         self._erro_msg = ""
         self._lock = threading.RLock()
+        self._aplicar_transcricao()
 
     # -------------------------------------------------------------- helpers
     def _erro(self, mensagem: str) -> dict[str, Any]:
@@ -118,6 +134,28 @@ class ApiBridge:
         return segmentos
 
     # --------------------------------------------------------------- startup
+    def _aplicar_transcricao(self) -> None:
+        self._api.engine.configurar_modelo(
+            tamanho=self._transcricao["modelo"],
+            dispositivo=self._transcricao["dispositivo"],
+            tipo_calculo=self._transcricao["compute_type"],
+        )
+        hotwords = self._transcricao.get("hotwords", "")
+        aula = self._aula_atual
+        if aula is not None:
+            self._api.recording.definir_contexto_transcricao(aula, hotwords=hotwords)
+        elif self._api.snapshot.estado in ("gravando", "pausado"):
+            # Sem aula aberta no bridge, usa contexto salvo.
+            aula_ctx = Lesson(
+                periodo=self._contexto.get("periodo", ""),
+                materia=self._contexto.get("materia", ""),
+                assunto=self._contexto.get("assunto", ""),
+                professor=self._contexto.get("professor", ""),
+                tags=self._contexto.get("tags", ""),
+                tipo=self._contexto.get("categoria", TipoAula.AULA.value),
+            )
+            self._api.recording.definir_contexto_transcricao(aula_ctx, hotwords=hotwords)
+
     def inicializar(self) -> dict[str, Any]:
         """Carrega tema, contexto, microfones e eventual sessão pendente."""
         tema = preferencias.obter("tema", "light")
@@ -128,6 +166,8 @@ class ApiBridge:
         return {
             "tema": tema if tema in ("light", "dark") else "light",
             "contexto": dict(self._contexto),
+            "transcricao": dict(self._transcricao),
+            "modelos": list(MODELOS_WHISPER),
             "recuperar": bool(self._api.sessao_pendente()),
             "dispositivos": self.dispositivos(),
             "categorias": TipoAula.valores(),
@@ -197,23 +237,43 @@ class ApiBridge:
         }
 
     def config(self) -> dict[str, Any]:
-        return dict(self._contexto)
+        return {"contexto": dict(self._contexto), "transcricao": dict(self._transcricao)}
 
     def salvar_config(self, dados: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            contexto = dados.get("contexto", dados)
+            contexto = contexto if isinstance(contexto, dict) else {}
             for chave in CONTEXTO_PADRAO:
-                if chave in dados:
-                    self._contexto[chave] = str(dados[chave]).strip()
+                if chave in contexto:
+                    self._contexto[chave] = str(contexto[chave]).strip()
             if self._contexto["categoria"] not in TipoAula.valores():
                 self._contexto["categoria"] = TipoAula.AULA.value
             if self._contexto["importancia"] not in Importancia.valores():
                 self._contexto["importancia"] = Importancia.NORMAL.value
             if not self._contexto["periodo"]:
                 self._contexto["periodo"] = "1º Semestre"
-            preferencias.salvar(contexto=dict(self._contexto))
+
+            trans = dados.get("transcricao", {})
+            trans = trans if isinstance(trans, dict) else {}
+            modelo_anterior = self._transcricao.get("modelo", TRANSCRICAO_PADRAO["modelo"])
+            for chave in TRANSCRICAO_PADRAO:
+                if chave in trans:
+                    self._transcricao[chave] = str(trans[chave]).strip()
+            if self._transcricao["modelo"] not in MODELOS_WHISPER:
+                self._transcricao["modelo"] = TRANSCRICAO_PADRAO["modelo"]
+            self._transcricao["dispositivo"] = "cpu"
+            self._transcricao["compute_type"] = "int8"
+
+            estado = self._api.snapshot.estado
+            if self._transcricao["modelo"] != modelo_anterior and estado in ESTADOS_ATIVOS:
+                self._transcricao["modelo"] = modelo_anterior
+                return self._erro("Pare a gravação antes de trocar o modelo de transcrição.")
+
+            preferencias.salvar(contexto=dict(self._contexto), transcricao=dict(self._transcricao))
+            self._aplicar_transcricao()
             if self._api.snapshot.estado in ("gravando", "pausado"):
                 self._api.definir_contexto_trecho(dict(self._contexto))
-            return dict(self._contexto)
+            return {"contexto": dict(self._contexto), "transcricao": dict(self._transcricao)}
 
     # ------------------------------------------------------------- gravação
     def record(self) -> dict[str, Any]:
@@ -321,6 +381,7 @@ class ApiBridge:
         )
         preferencias.salvar(contexto=dict(self._contexto))
         self._aula_atual = aula
+        self._api.recording.definir_contexto_transcricao(aula, hotwords=self._transcricao.get("hotwords", ""))
         self._resultado = None
         return {"ok": True, "contexto": dict(self._contexto), "aula": self._aula_dict(aula)}
 
@@ -334,6 +395,7 @@ class ApiBridge:
         with self._lock:
             self._aula_atual = aula
             self._api.player.parar()
+            self._api.recording.definir_contexto_transcricao(aula, hotwords=self._transcricao.get("hotwords", ""))
             if aula.caminho_audio and Path(aula.caminho_audio).exists():
                 try:
                     self._api.player.carregar(ler_pcm_wav(aula.caminho_audio))

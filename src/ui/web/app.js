@@ -16,6 +16,8 @@
   let categorias = ['Aula', 'Reunião', 'Anotação'];
   let materias = [];
   let configuracao = {};
+  let configTranscricao = { modelo: 'small', hotwords: '' };
+  let modelosWhisper = ['tiny', 'base', 'small', 'medium', 'large-v3', 'large-v3-turbo'];
   let aulaAberta = null;
   let resultadoVisto = '';
   let textoAntesEdicao = '';
@@ -261,7 +263,10 @@
   }
 
   function aplicarConfig(config) {
-    configuracao = { ...config };
+    const contexto = config && config.contexto ? config.contexto : config || {};
+    const trans = config && config.transcricao ? config.transcricao : configTranscricao;
+    configuracao = { ...contexto };
+    configTranscricao = { ...configTranscricao, ...trans };
     $('#titulo-aula').value = configuracao.assunto || '';
     $('#categoria-aula').value = configuracao.categoria || 'Aula';
   }
@@ -282,12 +287,15 @@
 
   function abrirConfig() {
     const c = configuracao;
+    const t = configTranscricao;
     const opcoesCategoria = categorias
       .map((valor) => `<option ${c.categoria === valor ? 'selected' : ''}>${escapeHtml(valor)}</option>`).join('');
     const opcoesImportancia = ['Normal', 'Importante', 'Cai na Prova']
       .map((valor) => `<option ${c.importancia === valor ? 'selected' : ''}>${valor}</option>`).join('');
+    const opcoesModelo = modelosWhisper
+      .map((valor) => `<option value="${escapeHtml(valor)}" ${t.modelo === valor ? 'selected' : ''}>${escapeHtml(valor)}</option>`).join('');
     abrirModal(`
-      <h2>Contexto da aula</h2>
+      <h2>Contexto e transcrição</h2>
       <div class="campo"><label>Período</label><input id="c-periodo" value="${escapeHtml(c.periodo || '')}" /></div>
       <div class="campo"><label>Matéria</label><input id="c-materia" value="${escapeHtml(c.materia || '')}" /></div>
       <div class="campo"><label>Assunto (título)</label><input id="c-assunto" value="${escapeHtml(c.assunto || '')}" /></div>
@@ -295,6 +303,10 @@
       <div class="campo"><label>Tags</label><input id="c-tags" value="${escapeHtml(c.tags || '')}" /></div>
       <div class="campo"><label>Categoria</label><select id="c-categoria">${opcoesCategoria}</select></div>
       <div class="campo"><label>Importância</label><select id="c-importancia">${opcoesImportancia}</select></div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;">
+      <div class="campo"><label>Modelo Whisper</label><select id="c-modelo">${opcoesModelo}</select></div>
+      <div class="campo"><label>Palavras-chave (opcional)</label><input id="c-hotwords" value="${escapeHtml(t.hotwords || '')}" placeholder="ex.: mitochondria, FastAPI, RNA" /></div>
+      <p class="subtitulo">Modelo maior melhora precisão, mas usa mais CPU/RAM e pode baixar arquivos na primeira execução. Palavras-chave ajudam com nomes técnicos.</p>
       <div class="acoes-modal">
         <button class="btn" data-action="modal-fechar">Cancelar</button>
         <button class="btn primario" data-action="config-salvar">Aplicar</button>
@@ -303,18 +315,26 @@
 
   async function salvarConfig() {
     const dados = {
-      periodo: $('#c-periodo').value,
-      materia: $('#c-materia').value,
-      assunto: $('#c-assunto').value,
-      professor: $('#c-professor').value,
-      tags: $('#c-tags').value,
-      categoria: $('#c-categoria').value,
-      importancia: $('#c-importancia').value,
+      contexto: {
+        periodo: $('#c-periodo').value,
+        materia: $('#c-materia').value,
+        assunto: $('#c-assunto').value,
+        professor: $('#c-professor').value,
+        tags: $('#c-tags').value,
+        categoria: $('#c-categoria').value,
+        importancia: $('#c-importancia').value,
+      },
+      transcricao: {
+        modelo: $('#c-modelo').value,
+        hotwords: $('#c-hotwords').value,
+        dispositivo: 'cpu',
+        compute_type: 'int8',
+      },
     };
     const salvo = await chamar('salvar_config', dados);
     if (salvo) {
       aplicarConfig(salvo);
-      toast('contexto atualizado');
+      toast('configurações atualizadas');
     }
     fecharModal();
   }
@@ -721,12 +741,12 @@
   $('#titulo-aula').addEventListener('change', async () => {
     const assunto = $('#titulo-aula').value.trim();
     if (!assunto || assunto === configuracao.assunto) return;
-    const salvo = await chamar('salvar_config', { ...configuracao, assunto });
+    const salvo = await chamar('salvar_config', { contexto: { ...configuracao, assunto }, transcricao: configTranscricao });
     if (salvo) aplicarConfig(salvo);
   });
 
   $('#categoria-aula').addEventListener('change', async () => {
-    const salvo = await chamar('salvar_config', { ...configuracao, categoria: $('#categoria-aula').value });
+    const salvo = await chamar('salvar_config', { contexto: { ...configuracao, categoria: $('#categoria-aula').value }, transcricao: configTranscricao });
     if (salvo) aplicarConfig(salvo);
   });
 
@@ -810,7 +830,8 @@
       categorias = Array.isArray(dados.categorias) && dados.categorias.length
         ? dados.categorias : categorias;
       materias = Array.isArray(dados.materias) ? dados.materias : [];
-      aplicarConfig(dados.contexto || {});
+      modelosWhisper = Array.isArray(dados.modelos) && dados.modelos.length ? dados.modelos : modelosWhisper;
+      aplicarConfig({ contexto: dados.contexto || {}, transcricao: dados.transcricao || {} });
       preencherListas();
       preencherDispositivos(dados.dispositivos);
       carregarRecentes(categoria);

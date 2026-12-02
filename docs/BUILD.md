@@ -64,10 +64,11 @@ O `setup.exe` verifica e avisa se faltarem:
 - **Visual C++ 2015-2022 Redistributable x64** — necessário para CTranslate2 e
   ONNX Runtime. Link: https://aka.ms/vs/17/release/vc_redist.x64.exe
 
-O modelo Whisper `small` (~500 MB) **não** vai no instalador. Ele é baixado do
-Hugging Face na primeira transcrição e fica em `~/.cache/huggingface`. Para
-instalação offline, baixe o modelo antes nessa máquina ou aponte
-`RAKTARKS_WHISPER_MODEL` para um modelo já em cache.
+O modelo Whisper selecionado **não** vai no instalador (o padrão `small` tem ~500 MB;
+modelos maiores podem passar de 1 GB). Ele é baixado do Hugging Face na primeira
+transcrição com aquele modelo e fica em `~/.cache/huggingface`. Para instalação
+offline, baixe o modelo antes nessa máquina ou aponte `RAKTARKS_WHISPER_MODEL`
+para um modelo já em cache.
 
 ## Assinatura e SmartScreen
 

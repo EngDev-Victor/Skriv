@@ -21,6 +21,7 @@ from ..services.recording_service import (
 )
 from ..services.storage_service import StorageService
 from ..transcription.engine import WhisperEngine
+from ..utils import preferencias
 
 
 class SkrivAPI:
@@ -28,7 +29,13 @@ class SkrivAPI:
         self.database = database or Database()
         self.repository = LessonRepository(self.database)
         self.storage = StorageService()
-        self.engine = engine or WhisperEngine()
+        trans = preferencias.obter("transcricao", {})
+        trans = trans if isinstance(trans, dict) else {}
+        self.engine = engine or WhisperEngine(
+            tamanho=str(trans.get("modelo") or "small"),
+            dispositivo=str(trans.get("dispositivo") or "cpu"),
+            tipo_calculo=str(trans.get("compute_type") or "int8"),
+        )
         self.recording = RecordingService(self.repository, self.engine, self.storage)
         self.export = ExportService()
         self.player = AudioPlayer()

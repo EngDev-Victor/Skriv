@@ -5,10 +5,10 @@ transcrições não são enviados para lugar nenhum.
 
 ## O que sai do computador
 
-Nada durante o uso normal. A única conexão de saída é o **download único do
-modelo Whisper** (`small`, ~500 MB) do Hugging Face na primeira execução, feito
-pela biblioteca `faster_whisper`. Depois disso, a transcrição é 100% local,
-inclusive o filtro VAD (Silero).
+Nada durante o uso normal. A única conexão de saída é o **download do modelo
+Whisper selecionado** (por padrão `small`) do Hugging Face na primeira execução
+desse modelo, feito pela biblioteca `faster_whisper`. Depois disso, a transcrição
+é 100% local, inclusive o filtro VAD (Silero).
 
 Não há telemetria, analytics, chaves de API, login ou sincronização em nuvem.
 
@@ -18,7 +18,7 @@ Tudo em `%USERPROFILE%\RakTarks\` (o nome antigo é mantido por compatibilidade)
 
 | Arquivo/pasta | Conteúdo | Proteção |
 |---|---|---|
-| `preferencias.json` | tema, contexto, tamanho da janela | DPAPI |
+| `preferencias.json` | tema, contexto, tamanho da janela, configuração de transcrição | DPAPI |
 | `.autosave\sessao.json` | estado da sessão interrompida | DPAPI |
 | `.autosave\transcricao_parcial.txt` | texto parcial | DPAPI |
 | `.autosave\audio_parcial.wav` | áudio parcial | DPAPI |

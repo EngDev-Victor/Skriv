@@ -51,7 +51,7 @@ class TranscriptionWorker(threading.Thread):
                 if self.recorder.esta_gravando and not self.recorder.esta_pausado:
                     pcm, inicio = self.recorder.janela(self.janela, self.sobreposicao)
                     if len(pcm) >= self.recorder.taxa_amostragem:  # pelo menos 1 segundo
-                        segmentos = self.engine.transcrever_pcm(pcm, beam_size=1)
+                        segmentos = self.engine.transcrever_pcm(pcm, beam_size=1, perfil="ao_vivo")
                         if self.ao_fala:
                             self.ao_fala(self.engine.houve_fala)
                         for segmento in segmentos:

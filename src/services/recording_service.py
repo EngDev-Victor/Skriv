@@ -157,6 +157,43 @@ class RecordingService:
         with self._lock:
             self._dispositivo = indice if indice is not None and indice >= 0 else None
 
+    @staticmethod
+    def _contexto_transcricao(aula: Lesson, hotwords: str = "") -> tuple[str | None, str | None]:
+        partes = [
+            f"Matéria: {aula.materia}" if aula.materia else "",
+            f"Assunto: {aula.assunto}" if aula.assunto else "",
+            f"Professor: {aula.professor}" if aula.professor else "",
+            f"Tags: {aula.tags}" if aula.tags else "",
+            f"Tipo: {aula.tipo}" if aula.tipo else "",
+        ]
+        prompt = ". ".join(p for p in partes if p).strip()
+        if prompt:
+            prompt = (
+                "Transcrição fiel em português do Brasil. "
+                "Preserve termos técnicos, siglas e nomes próprios. " + prompt
+            )
+        termos = [p.strip() for p in hotwords.replace(";", ",").split(",") if p.strip()]
+        for campo in (aula.materia, aula.assunto, aula.professor):
+            if campo and campo.strip():
+                termos.append(campo.strip())
+        # Dedup preservando ordem
+        vistos: set[str] = set()
+        hotwords_limpos: list[str] = []
+        for termo in termos:
+            chave = termo.casefold()
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            hotwords_limpos.append(termo)
+        return (prompt or None, ", ".join(hotwords_limpos[:30]) or None)
+
+    def definir_contexto_transcricao(self, aula: Lesson | None = None, hotwords: str = "") -> None:
+        alvo = aula or self._aula
+        if alvo is None:
+            return
+        prompt, palavras = self._contexto_transcricao(alvo, hotwords=hotwords)
+        self.engine.configurar_contexto(prompt=prompt, hotwords=palavras)
+
     def _iniciar_recorder(
         self, pcm_inicial: bytes = b"", tempo_inicial: float = 0.0
     ) -> tuple[AudioRecorder, TranscriptionWorker]:
@@ -207,8 +244,9 @@ class RecordingService:
             # PCM int16 mono: 2 bytes por amostra. Evita retranscrever o áudio
             # de uma continuação como se fosse fala nova.
             tempo_inicial = len(pcm_inicial) / (SAMPLE_RATE * 2)
-            recorder, worker = self._iniciar_recorder(pcm_inicial, tempo_inicial)
             self._aula = aula
+            self.definir_contexto_transcricao(aula)
+            recorder, worker = self._iniciar_recorder(pcm_inicial, tempo_inicial)
             self._pasta = pasta
             self._sufixo_pasta = sufixo_pasta
             self._tempo_inicial = tempo_inicial
@@ -439,7 +477,8 @@ class RecordingService:
                 contexto.tempo_inicial * contexto.recorder.taxa_amostragem * 2
             )
             pcm_novo = pcm[inicio_bytes:] if inicio_bytes else pcm
-            segmentos = self.engine.transcrever_pcm(pcm_novo, beam_size=5)
+            self.definir_contexto_transcricao(contexto.aula)
+            segmentos = self.engine.transcrever_pcm(pcm_novo, beam_size=5, perfil="final")
             if contexto.tempo_inicial and segmentos:
                 segmentos = [
                     Segmento(

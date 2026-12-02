@@ -12,6 +12,25 @@ from ..audio.vad import filtrar_fala, pcm_para_float
 from ..audio.wav_utils import ler_pcm_wav
 from ..models.lesson import Segmento
 
+# Perfis de decodificação. "ao_vivo" prioriza latência; "final" prioriza
+# qualidade na transcrição completa feita ao parar a gravação.
+PERFIS = {
+    "ao_vivo": {
+        "beam_size": 1,
+        "best_of": 1,
+        "condition_on_previous_text": False,
+        "vad_filter": True,
+        "without_timestamps": False,
+    },
+    "final": {
+        "beam_size": 5,
+        "best_of": 5,
+        "condition_on_previous_text": False,
+        "vad_filter": True,
+        "without_timestamps": False,
+    },
+}
+
 
 class WhisperEngine:
     def __init__(
@@ -32,6 +51,8 @@ class WhisperEngine:
         self._modelo_lock = threading.RLock()
         self._erro: str | None = None
         self._houve_fala = False
+        self._prompt: str | None = None
+        self._hotwords: str | None = None
 
     @property
     def houve_fala(self) -> bool:
@@ -67,21 +88,86 @@ class WhisperEngine:
                 )
             return self._modelo
 
+    def configurar_contexto(self, prompt: str | None = None, hotwords: str | None = None) -> None:
+        """Define contexto opcional para melhorar termos próprios da aula."""
+        with self._modelo_lock:
+            self._prompt = prompt.strip() if prompt and prompt.strip() else None
+            self._hotwords = hotwords.strip() if hotwords and hotwords.strip() else None
+
+    def configurar_modelo(
+        self,
+        *,
+        tamanho: str | None = None,
+        dispositivo: str | None = None,
+        tipo_calculo: str | None = None,
+        idioma: str | None = None,
+    ) -> bool:
+        """Atualiza configuração do modelo. Retorna True se exige recarregar."""
+        with self._modelo_lock:
+            novo_tamanho = (tamanho or self.tamanho).strip() or self.tamanho
+            novo_dispositivo = (dispositivo or self.dispositivo).strip() or self.dispositivo
+            novo_tipo = (tipo_calculo or self.tipo_calculo).strip() or self.tipo_calculo
+            novo_idioma = (idioma or self.idioma).strip() or self.idioma
+            mudou = (
+                novo_tamanho != self.tamanho
+                or novo_dispositivo != self.dispositivo
+                or novo_tipo != self.tipo_calculo
+            )
+            self.tamanho = novo_tamanho
+            self.dispositivo = novo_dispositivo
+            self.tipo_calculo = novo_tipo
+            self.idioma = novo_idioma
+            if mudou:
+                self._modelo = None
+            return mudou
+
+    def _opcoes_transcricao(self, perfil: str = "final") -> dict:
+        base = dict(PERFIS.get(perfil, PERFIS["final"]))
+        # Limiares conservadores para reduzir alucinações em silêncio/ruído,
+        # sem cortar fala normal. Só aplicados na transcrição final por padrão.
+        if perfil == "final":
+            base.update(
+                {
+                    "condition_on_previous_text": False,
+                    "compression_ratio_threshold": 2.4,
+                    "log_prob_threshold": -1.0,
+                    "no_speech_threshold": 0.6,
+                    "temperature": 0.0,
+                }
+            )
+        prompt = self._prompt
+        hotwords = self._hotwords
+        if prompt:
+            base["initial_prompt"] = prompt
+        if hotwords:
+            base["hotwords"] = hotwords
+        return base
+
     def _transcrever_amostras(
         self,
         amostras: np.ndarray,
-        beam_size: int,
-        vad_filter: bool,
+        *,
+        perfil: str = "final",
+        beam_size: int | None = None,
+        vad_filter: bool | None = None,
     ) -> list[Segmento]:
         """Transcreve float32 em memória — nada de áudio é escrito em disco."""
+        opcoes = self._opcoes_transcricao(perfil)
+        if beam_size is not None:
+            opcoes["beam_size"] = int(beam_size)
+            opcoes["best_of"] = max(int(beam_size), 1)
+        if vad_filter is not None:
+            opcoes["vad_filter"] = bool(vad_filter)
         try:
             with self._modelo_lock:
                 modelo = self._carregar_modelo()
+                kwargs = dict(opcoes)
+                # faster-whisper aceita vad_filter como bool; vad_parameters pode ser
+                # passado se necessário, mas mantemos compatibilidade simples.
                 iterador, _ = modelo.transcribe(
                     amostras,
                     language=self.idioma,
-                    beam_size=beam_size,
-                    vad_filter=vad_filter,
+                    **kwargs,
                 )
                 segmentos = [
                     Segmento(inicio=float(s.start), fim=float(s.end), texto=str(s.text).strip())
@@ -97,7 +183,11 @@ class WhisperEngine:
             return []
 
     def transcrever(
-        self, caminho: str | Path, beam_size: int = 5, vad_filter: bool = True
+        self,
+        caminho: str | Path,
+        beam_size: int = 5,
+        vad_filter: bool = True,
+        perfil: str = "final",
     ) -> list[Segmento]:
         """Transcreve um WAV salvo (16 kHz, mono) com timestamps do arquivo."""
         try:
@@ -107,10 +197,15 @@ class WhisperEngine:
                 self._erro = str(erro)
             return []
         return self._transcrever_amostras(
-            pcm_para_float(pcm), beam_size=beam_size, vad_filter=vad_filter
+            pcm_para_float(pcm), perfil=perfil, beam_size=beam_size, vad_filter=vad_filter
         )
 
-    def transcrever_pcm(self, pcm: bytes, beam_size: int = 5) -> list[Segmento]:
+    def transcrever_pcm(
+        self,
+        pcm: bytes,
+        beam_size: int = 5,
+        perfil: str = "final",
+    ) -> list[Segmento]:
         """Filtra silêncio/ruído e transcreve diretamente da memória.
 
         Antes cada janela era gravada em `%TEMP%` com `mkstemp`; se o processo
@@ -127,5 +222,5 @@ class WhisperEngine:
         # O pré-filtro local silencia o ruído mais agressivamente; manter o VAD
         # do Whisper remove o silêncio residual e evita alucinações.
         return self._transcrever_amostras(
-            pcm_para_float(pcm_filtrado), beam_size=beam_size, vad_filter=True
+            pcm_para_float(pcm_filtrado), perfil=perfil, beam_size=beam_size, vad_filter=True
         )

@@ -63,31 +63,28 @@ python main.py
 
 A janela abre com o layout do mockup: **lateral** (busca, navegação, categorias, recentes, tema e ⚙ de contexto), **barra superior** (status e modos), **microfone de estúdio** à esquerda e **painel de transcrição** à direita. O tema abre no **claro** e pode ser alternado na lateral.
 
-Na primeira execução, o Faster-Whisper baixa o modelo `small` (~500 MB) do Hugging Face para `~/.cache/huggingface`. É a **única** conexão de saída do app: nenhum áudio ou transcrição é enviado. A interface continua utilizável; a transcrição começa quando o download termina. Para funcionar sem internet, baixe o modelo antes (ou aponte `RAKTARKS_WHISPER_MODEL` para um arquivo/modelo já presente em cache) — sem ele, a transcrição local não inicia.
+Na primeira execução, o Faster-Whisper baixa o modelo configurado do Hugging Face para `~/.cache/huggingface`. É a **única** conexão de saída do app: nenhum áudio ou transcrição é enviado. A interface continua utilizável; a transcrição começa quando o download termina. Para funcionar sem internet, baixe o modelo antes (ou aponte `RAKTARKS_WHISPER_MODEL` para um modelo já presente em cache) — sem ele, a transcrição local não inicia.
 
-### Escolhendo outro modelo
+### Modelos e qualidade
 
-```cmd
-set RAKTARKS_WHISPER_MODEL=base
-set RAKTARKS_WHISPER_DEVICE=cpu
-set RAKTARKS_WHISPER_COMPUTE=int8
-python main.py
-```
+Você pode escolher o modelo no modal **Contexto** (⚙) ou pela variável `RAKTARKS_WHISPER_MODEL` antes da primeira configuração salva.
 
-| Modelo | RAM aproximada | Observação |
+| Modelo | Perfil | Observação |
 |---|---|---|
-| `tiny` | ~1 GB | Mais rápido, menos preciso |
-| `base` | ~1 GB | Bom para testes |
-| `small` | ~2 GB | **Padrão**, bom equilíbrio |
-| `medium` | ~4 GB | Mais preciso, mais lento |
+| `tiny` | muito rápido | menor precisão, útil para testes |
+| `base` | rápido | leve, precisão limitada |
+| `small` | **padrão** | bom equilíbrio inicial |
+| `medium` | mais preciso | mais lento e pesado |
+| `large-v3` | alta precisão | pesado; melhor com bom CPU/GPU |
+| `large-v3-turbo` | alta precisão/velocidade | geralmente o melhor equilíbrio para PT-BR em máquinas capazes |
 
-Outras variáveis: `RAKTARKS_WHISPER_MODEL`, `RAKTARKS_WHISPER_DEVICE`, `RAKTARKS_WHISPER_COMPUTE`.
+Outras variáveis: `RAKTARKS_WHISPER_DEVICE`, `RAKTARKS_WHISPER_COMPUTE`. No app atual, o padrão seguro é `cpu` + `int8`.
 
 ---
 
 ## 5. Como usar
 
-1. Clique em **Contexto** (⚙ na lateral ou botão no painel) e preencha **matéria** e **assunto** (obrigatórios para gravar). Período, professor, tags, categoria e importância são opcionais.
+1. Clique em **Contexto** (⚙ na lateral ou botão no painel) e preencha **matéria** e **assunto** (obrigatórios para gravar). Período, professor, tags, categoria e importância são opcionais. Você também pode escolher o **modelo Whisper** e informar **palavras-chave** (termos técnicos, siglas, nomes) para melhorar a transcrição.
 2. Clique no microfone ou em **Iniciar** — ou pressione **Espaço**. O timer e as barras de nível acompanham o áudio capturado.
 3. Use **Pausar/Parar**. **Espaço** inicia/para; **M** adiciona marcador; **Ctrl+S** salva a transcrição. Atalhos são ignorados enquanto você digita em campos.
 4. Para trocar o assunto **sem parar**, ajuste em **Contexto** e clique em **Dividir trecho**: ao parar, cada trecho vira uma aula (`-p1`, `-p2`, …).
@@ -115,7 +112,9 @@ A lateral também tem o seletor de **microfone**, o alternador de **tema** e os 
 
 O botão **minimizar** funciona normalmente (vai para a barra de tarefas) e **a gravação continua em segundo plano**: você pode usar outros aplicativos enquanto a aula é capturada. O **X** fecha o Skriv e salva o estado atual. A janela pode ser reduzida até **520×400**; o tamanho normal é lembrado na próxima abertura (maximizada, não é salva).
 
-O áudio passa por um **detector de fala local** (VAD do Silero, embutido no Faster-Whisper) antes da transcrição: ruído e silêncio são descartados, e **nenhum áudio é enviado à nuvem** (o modelo é baixado uma única vez, como descrito acima). Durante a gravação, o status do microfone mostra **Analisando voz…**, **Falando** ou **Silêncio ignorado** — se o filtro local não carregar, aparece **Filtro VAD indisponível**. As barras de nível só se movem quando há fala confirmada. As janelas de áudio são transcritas diretamente da memória: não há mais arquivos temporários de PCM em `%TEMP%`.
+O áudio passa por um **detector de fala local** (VAD do Silero, embutido no Faster-Whisper) antes da transcrição: ruído e silêncio são descartados, e **nenhum áudio é enviado à nuvem** (o modelo é baixado uma única vez, como descrito acima). Durante a gravação, o status do microfone mostra **Analisando voz…**, **Falando** ou **Silêncio ignorado** — se o filtro local não carregar, aparece **Filtro VAD indisponível**. 
+
+Para melhorar a precisão, o Skriv usa contexto da aula (matéria, assunto, professor, tags) como prompt inicial, aceita **palavras-chave** opcionais e aplica um perfil de **qualidade na finalização** (beam maior e limiares anti-alucinação). A transcrição em tempo real usa perfil leve para manter latência baixa. As janelas de áudio são transcritas diretamente da memória: não há mais arquivos temporários de PCM em `%TEMP%`.
 
 ### AutoSave e recuperação
 
